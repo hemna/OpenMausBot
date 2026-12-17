@@ -670,3 +670,52 @@ export function OpenAiCompatUrl() {
     </div>
   );
 }
+
+/** Where the bot's OpenCode processes keep their state (their opencode.db,
+ * apart from the user's OpenCode desktop). A setting, not a secret, so like
+ * a base URL it round-trips to the client. */
+export function OpenCodeDataDir() {
+  const { state, dispatch } = useStore();
+  const saved = state.config?.opencodeGo?.dataDir ?? "";
+  const [value, setValue] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  useEffect(() => { setValue(saved); }, [saved]);
+  const dirty = value.trim() !== saved;
+
+  const save = () => {
+    if (savingRef.current || !dirty) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    api("/api/config", { method: "PUT", body: JSON.stringify({ opencodeGo: { dataDir: value.trim() } }) })
+      .then((status: ConfigStatus) => dispatch({ type: "configStatus", config: status }))
+      .catch((e) => setError(e.message))
+      .finally(() => { savingRef.current = false; setSaving(false); });
+  };
+
+  return (
+    <div data-opencode-data-dir>
+      <div className="mb-1.5 text-[13px] text-ink-secondary">{t("keys.opencode.dataDir")}</div>
+      <div className="relative">
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => e.key === "Enter" && save()}
+          aria-label={t("keys.opencode.dataDir")}
+          placeholder="~/.openmausbot/providers/opencode/data"
+          spellCheck={false}
+          className="w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 pr-8 font-mono text-[12px] text-ink placeholder:text-ink-secondary focus:outline-none"
+        />
+        {saving && (
+          <Loader2 size={13} aria-hidden="true" className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-ink-secondary" />
+        )}
+      </div>
+      <p className="mt-1 text-[11.5px] leading-relaxed text-ink-secondary">{t("keys.opencode.dataDirHint")}</p>
+      {error && <div className="mt-1 text-[12px] text-danger">{error}</div>}
+    </div>
+  );
+}

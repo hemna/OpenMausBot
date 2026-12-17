@@ -1,4 +1,5 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1019,6 +1020,28 @@ describe("OpenCode Go configuration", () => {
     const instances = instanceConfigs(cfg);
     expect(instances.opencode.environment).toEqual({ OPENCODE_API_KEY: "secret-value" });
     expect(instances.grok.environment).toEqual({});
+  });
+
+  it("injects a saved data dir as XDG_DATA_HOME into OpenCode instances only", () => {
+    const cfg: AppConfig = {
+      opencodeGo: { dataDir: "~/openmaus-opencode" },
+      instances: {
+        opencode: { driver: "opencodeGo" },
+        grok: { driver: "grokAgent" },
+      },
+    };
+
+    const instances = instanceConfigs(cfg);
+    expect(instances.opencode.environment).toEqual({ XDG_DATA_HOME: join(homedir(), "openmaus-opencode") });
+    expect(instances.grok.environment).toEqual({});
+  });
+
+  it("keeps a blank data dir out of the child env", () => {
+    const cfg: AppConfig = {
+      opencodeGo: { dataDir: "   " },
+      instances: { opencode: { driver: "opencodeGo" } },
+    };
+    expect(instanceConfigs(cfg).opencode.environment).toEqual({});
   });
 
   // Keys for OpenCode's other providers (Venice, Groq…), saved in Settings
