@@ -461,8 +461,10 @@ const appConfigSchema = z.object({
    * `providerKeys`: keys for OpenCode's other providers (Venice, Groq…) by the
    * environment name OpenCode reads, also write-only and only for its child.
    * Settings changes go through mergeOpenCodeProviderKeys; the stored copy
-   * is read loosely (storedAppConfigSchema). */
-  opencodeGo: z.object({ apiKey: optionalText, providerKeys: z.record(z.string(), z.string()).optional() }).optional(),
+   * is read loosely (storedAppConfigSchema). `dataDir`: where the bot's
+   * OpenCode processes keep their state (their opencode.db, apart from the
+   * user's OpenCode desktop's); empty lets the driver pick its default. */
+  opencodeGo: z.object({ apiKey: optionalText, dataDir: optionalText, providerKeys: z.record(z.string(), z.string()).optional() }).optional(),
   /** Voice settings and the selected voice id. `provider` picks the
    * engine: "elevenlabs" (default; needs `key`), "fish" (needs its own
    * `fishKey`; `fishModel` picks its speech model), "system" (the Mac's
@@ -570,6 +572,7 @@ const storedAppConfigSchema = appConfigSchema.extend({
    * (openCodeProviderKeys), never the whole file. */
   opencodeGo: z.object({
     apiKey: optionalText,
+    dataDir: optionalText,
     providerKeys: z.record(z.string(), z.unknown()).catch({})
       .transform((keys) => Object.fromEntries(Object.entries(keys).filter((entry): entry is [string, string] => typeof entry[1] === "string")))
       .optional(),
@@ -615,7 +618,7 @@ export interface AppConfig {
   box?: { token?: string };
   /** A named host from the user's SSH config. Authentication stays with SSH. */
   vps?: { sshAlias?: string };
-  opencodeGo?: { apiKey?: string; providerKeys?: Record<string, string> };
+  opencodeGo?: { apiKey?: string; dataDir?: string; providerKeys?: Record<string, string> };
   tts?: { key?: string; fishKey?: string; voice?: string; provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai"; baseUrl?: string; model?: string; fishModel?: FishTtsModel };
   /** The decision model; see the schema above and server/decider. */
   decider?: { enabled?: boolean; provider?: "jev" | "off"; key?: string; baseUrl?: string; jobs?: { roomRouting?: boolean } };
@@ -1626,6 +1629,10 @@ function injectedEnvironment(cfg: AppConfig, instanceId: string, driver: string)
     // Keys for OpenCode's other providers, under the names OpenCode reads.
     for (const [name, key] of Object.entries(openCodeProviderKeys(cfg))) environment.set(name, key);
     if (cfg.opencodeGo?.apiKey) environment.set("OPENCODE_API_KEY", cfg.opencodeGo.apiKey);
+    // A saved data dir moves the bot's opencode.db; expand a leading ~/
+    // because OpenCode does not.
+    const dataDir = cfg.opencodeGo?.dataDir?.trim();
+    if (dataDir) environment.set("XDG_DATA_HOME", dataDir.startsWith("~/") ? join(homedir(), dataDir.slice(2)) : dataDir);
   }
   return environment;
 }
